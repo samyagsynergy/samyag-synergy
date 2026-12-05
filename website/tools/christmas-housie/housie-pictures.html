@@ -196,10 +196,10 @@ function hostInit(){
     app.innerHTML = `<div class="card"><h2>Host login</h2><input id="pn" type="password" placeholder="Host PIN"><button id="lg" class="green">Enter</button><div id="err" class="msg hidden"></div></div>`;
     $('lg').onclick = async () => {
       let r;
-      try{ r = await api({a:'ph_host', pin: $('pn').value, op:'view'}); }
+      try{ r = await api({a:'ph_host', pin: $('pn').value.trim(), op:'view'}); }
       catch(e){ $('err').textContent = 'Cannot reach the game server. Check the Web app URL in the page and that the deployment is set to Anyone.'; $('err').classList.remove('hidden'); return; }
-      if(!r.ok){ $('err').textContent = r.msg; $('err').classList.remove('hidden'); return; }
-      pin = $('pn').value; sessionStorage.setItem('ph_pin', pin); hostInit();
+      if(!r.ok){ $('err').textContent = r.msg === 'Wrong PIN' ? 'Wrong PIN. Check the PIN in this game\'s script file and that you deployed a New version.' : r.msg; $('err').classList.remove('hidden'); return; }
+      pin = $('pn').value.trim(); sessionStorage.setItem('ph_pin', pin); hostInit();
     };
     return;
   }
