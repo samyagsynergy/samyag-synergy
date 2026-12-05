@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quiz</title>
+<style>
+:root{--a:#c1121f;--b:#0b6e4f;--g:#ffd166}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font-family:"Segoe UI",system-ui,sans-serif;color:#fff;background:linear-gradient(160deg,var(--b),#0a0f1e 55%,var(--a));background-attachment:fixed;display:flex;flex-direction:column;align-items:center}
+.decor{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:0}
+.decor span{position:absolute;top:-40px;animation:fall linear infinite;opacity:.7}
+@keyframes fall{to{transform:translateY(110vh) rotate(360deg)}}
+main{position:relative;z-index:1;width:100%;max-width:720px;padding:20px 16px 70px;flex:1}
+.card{background:rgba(255,255,255,.13);backdrop-filter:blur(8px);border:2px solid rgba(255,255,255,.25);border-radius:24px;padding:24px;box-shadow:0 10px 40px rgba(0,0,0,.35);margin-bottom:16px}
+h1{font-size:clamp(26px,6vw,40px);margin:6px 0;text-align:center;color:var(--g);text-shadow:0 3px 0 rgba(0,0,0,.35);line-height:1.15}
+h2{color:var(--g);margin:.2em 0}
+.sub{text-align:center;opacity:.9;margin:0 0 14px}
+.big{font-size:64px;text-align:center;animation:bob 2s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-8px) rotate(6deg)}}
+input,textarea,select{width:100%;padding:12px 14px;border-radius:12px;border:2px solid rgba(255,255,255,.35);background:rgba(0,0,0,.3);color:#fff;font-size:16px;margin:6px 0;font-family:inherit}
+input[type=color]{padding:2px;height:44px}input[type=radio]{width:auto;margin:0 8px 0 0}
+label{font-weight:600;font-size:14px;display:block;margin-top:10px}
+button{cursor:pointer;border:0;border-radius:14px;padding:14px 22px;font-size:17px;font-weight:800;color:#222;background:linear-gradient(135deg,var(--g),#fff3c4);box-shadow:0 5px 0 rgba(0,0,0,.3);transition:.15s;font-family:inherit}
+button:hover{transform:translateY(-2px)}button:active{transform:translateY(3px);box-shadow:0 2px 0 rgba(0,0,0,.3)}
+button.sec{background:rgba(255,255,255,.2);color:#fff}button:disabled{opacity:.5}
+.full{width:100%;margin-top:10px}
+.opt{display:block;width:100%;text-align:left;margin:10px 0;background:rgba(255,255,255,.92);color:#1a1a1a}
+.opt.ok{background:#2ecc71;color:#fff}.opt.bad{background:#e74c3c;color:#fff}.opt.pick{background:var(--g)}
+.msg{text-align:center;font-weight:700;min-height:24px;margin:8px 0}
+.fun{font-size:22px;color:var(--g);animation:pop .5s}
+@keyframes pop{0%{transform:scale(.3)}70%{transform:scale(1.2)}100%{transform:scale(1)}}
+.bar{height:12px;background:rgba(255,255,255,.2);border-radius:9px;overflow:hidden;margin-bottom:14px}
+.bar i{display:block;height:100%;background:var(--g);transition:.4s}
+.hide{display:none}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1}
+.qe{border:2px dashed rgba(255,255,255,.3);border-radius:16px;padding:12px;margin:12px 0}
+.qe .o{display:flex;align-items:center}
+.rev{background:rgba(0,0,0,.25);border-radius:12px;padding:10px 12px;margin:8px 0;font-size:15px}
+footer{position:fixed;bottom:0;left:0;right:0;z-index:2;text-align:center;padding:10px;font-size:14px;background:rgba(0,0,0,.55);font-weight:700}
+.link{background:none;box-shadow:none;color:#fff;opacity:.8;font-size:14px;text-decoration:underline;padding:8px}
+.conf{position:fixed;font-size:28px;z-index:9;pointer-events:none;animation:burst 1.2s ease-out forwards}
+@keyframes burst{to{transform:translate(var(--x),var(--y)) rotate(540deg);opacity:0}}
+</style></head><body>
+<div class="decor" id="decor"></div>
+<main>
+<!-- LOGIN -->
+<section id="s-login">
+ <div class="big" id="emoji1"></div><h1 class="t"></h1><p class="sub st"></p>
+ <div class="card"><label>🔐 Enter your PIN to enter</label>
+  <input id="lpin" type="password" inputmode="numeric" placeholder="PIN" autocomplete="off">
+  <button class="full" id="lgo">Enter ✨</button><div class="msg" id="lmsg"></div>
+  <div style="text-align:center"><button class="link" id="hostlink">🎤 Host login</button></div>
+  <div id="hostbox" class="hide"><input id="hpin" type="password" inputmode="numeric" placeholder="Host PIN"><button class="full sec" id="hgo">Open Host Panel</button><div class="msg" id="hmsg"></div></div>
+ </div>
+</section>
+<!-- LOBBY -->
+<section id="s-lobby" class="hide">
+ <div class="big emojiX"></div><h1 class="t"></h1>
+ <div class="card"><label>Your name</label><input id="pname" placeholder="e.g. Mrs. Sharma" maxlength="30">
+  <div class="msg" id="lock"></div>
+  <label>Have an unlock PIN from the host? (optional)</label>
+  <input id="upin" type="password" inputmode="numeric" placeholder="Unlock PIN">
+  <button class="full" id="start">🚀 Start Quiz</button><div class="msg" id="smsg"></div></div>
+</section>
+<!-- QUIZ -->
+<section id="s-quiz" class="hide">
+ <h1 class="t" style="font-size:22px"></h1>
+ <div class="bar"><i id="pb"></i></div>
+ <div class="card"><div id="qn" style="opacity:.8;font-weight:700"></div><h2 id="qt"></h2><div id="opts"></div>
+ <div class="msg fun" id="fb"></div><button class="full hide" id="next">Next ➜</button></div>
+</section>
+<!-- RESULT -->
+<section id="s-res" class="hide">
+ <div class="big emojiX"></div><h1 id="rt"></h1>
+ <div class="card"><div style="font-size:56px;text-align:center;font-weight:900;color:var(--g)" id="rs"></div>
+ <p id="pm" style="text-align:center;font-size:19px;white-space:pre-line"></p><div id="rv"></div>
+ <div class="msg" id="sent" style="font-size:14px"></div>
+ <button class="full" id="wa">📲 Send my score to the host on WhatsApp</button>
+ <button class="full sec" id="again">🔁 Back to start</button></div>
+</section>
+<!-- HOST -->
+<section id="s-host" class="hide"><h1>🎤 Host Panel</h1><div id="hostui"></div></section>
+</main>
+<footer>Developed by CA Neelukumari Jain</footer>
+<script>
+var API="https://script.google.com/macros/s/AKfycbzz3t_B_AwP5UULAjEHyQgJmLBZQYDAGEKQ8nlR4QIT3-zu0-ST651JrnbH46nw96Y_/exec";
+var THEMES={
+ christmas:{n:"🎄 Christmas",a:"#c1121f",b:"#0b6e4f",g:"#ffd166",d:["❄️","🎄","⭐","🎁"]},
+ newyear:{n:"🎆 New Year",a:"#ff006e",b:"#6a00f4",g:"#ffd60a",d:["🎆","✨","🥂","🎉"]},
+ accounting:{n:"📊 Accounting",a:"#1e9e6a",b:"#0a3d62",g:"#f6b93b",d:["📊","💰","🧮","📈"]},
+ custom:{n:"🎨 Custom colours",a:"#e84393",b:"#2d3436",g:"#ffeaa7",d:["⭐","✨","🎈","🎉"]}
+};
+var P={title:"Loading…",sub:"",emoji:"🎄",theme:"christmas",ca:"#e84393",cb:"#2d3436",unlocked:false,fun:["🎉 Correct!"],wrong:["Locked in!"],wa:""};
+var LP="",HP="",HC=null,HQ=[],S={};
+function $(i){return document.getElementById(i)}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function pick(a){return a[Math.floor(Math.random()*a.length)]}
+function show(id){["login","lobby","quiz","res","host"].forEach(function(s){$("s-"+s).classList.toggle("hide",s!==id)});window.scrollTo(0,0)}
+function api(o){return fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(o)}).then(function(r){return r.json()})}
+function fail(el){el.textContent="⚠️ Cannot reach the server. Check your internet and try again."}
+function theme(){var T=THEMES[P.theme]||THEMES.christmas,a=T.a,b=T.b;if(P.theme==="custom"){a=P.ca;b=P.cb}
+ var r=document.documentElement.style;r.setProperty("--a",a);r.setProperty("--b",b);r.setProperty("--g",T.g);
+ document.title=P.title;
+ document.querySelectorAll(".t").forEach(function(e){e.textContent=P.title});
+ document.querySelectorAll(".st").forEach(function(e){e.textContent=P.sub});
+ $("emoji1").textContent=P.emoji;document.querySelectorAll(".emojiX").forEach(function(e){e.textContent=P.emoji});
+ var h="";for(var i=0;i<18;i++){h+='<span style="left:'+Math.random()*100+'%;font-size:'+(16+Math.random()*22)+'px;animation-duration:'+(7+Math.random()*9)+'s;animation-delay:-'+Math.random()*12+'s">'+T.d[i%T.d.length]+'</span>'}
+ $("decor").innerHTML=h}
+function burst(){var T=THEMES[P.theme]||THEMES.christmas;for(var i=0;i<18;i++){var e=document.createElement("div");e.className="conf";e.textContent=pick(T.d.concat(["🎉"]));
+ e.style.left="50%";e.style.top="45%";e.style.setProperty("--x",(Math.random()*500-250)+"px");e.style.setProperty("--y",(Math.random()*-400-50)+"px");document.body.appendChild(e);setTimeout(function(x){x.remove()}.bind(null,e),1300)}}
+/* LOGIN */
+$("lgo").onclick=function(){var p=$("lpin").value;$("lmsg").textContent="⏳ Checking…";
+ api({a:"login",pin:p}).then(function(r){if(r.ok){LP=p;$("lpin").value="";$("lmsg").textContent="";show("lobby");lockUI()}else $("lmsg").textContent="❌ Wrong PIN"}).catch(function(){fail($("lmsg"))})};
+$("lpin").onkeydown=function(e){if(e.key==="Enter")$("lgo").click()};
+$("hostlink").onclick=function(){$("hostbox").classList.toggle("hide")};
+$("hgo").onclick=function(){var p=$("hpin").value;$("hmsg").textContent="⏳ Checking…";
+ api({a:"host_get",hostPin:p}).then(function(r){if(r.ok){HP=p;HC=r.cfg;$("hpin").value="";$("hmsg").textContent="";hostUI();show("host")}else $("hmsg").textContent="❌ Wrong host PIN"}).catch(function(){fail($("hmsg"))})};
+/* LOBBY */
+function lockUI(){$("lock").textContent=P.unlocked?"🔓 The quiz is OPEN — let's go!":"🔒 Waiting for the host to unlock the quiz… (or type the unlock PIN below)"}
+setInterval(function(){if(!$("s-lobby").classList.contains("hide"))api({a:"status"}).then(function(p){if(p&&p.title){P=p;lockUI()}}).catch(function(){})},4000);
+$("start").onclick=function(){
+ var n=$("pname").value.trim();if(!n){$("smsg").textContent="Please enter your name";return}
+ $("smsg").textContent="⏳ Starting…";
+ api({a:"start",pin:LP,name:n,upin:$("upin").value}).then(function(r){
+  if(r.err){$("smsg").textContent=r.err;return}
+  $("smsg").textContent="";$("upin").value="";S={sid:r.sid,qs:r.qs,i:0,score:0,name:n,done:false};show("quiz");render()}).catch(function(){fail($("smsg"))})};
+/* QUIZ */
+function render(){var q=S.qs[S.i],n=S.qs.length;S.done=false;
+ $("pb").style.width=(S.i/n*100)+"%";$("qn").textContent="Question "+(S.i+1)+" of "+n;$("qt").textContent=q.q;$("fb").textContent="";$("next").classList.add("hide");
+ $("next").textContent=S.i===n-1?"🏁 See my result":"Next ➜";
+ $("opts").innerHTML=q.o.map(function(o,k){return'<button class="opt" data-k="'+k+'">'+"ABCD"[k]+") "+esc(o)+'</button>'}).join("");
+ document.querySelectorAll(".opt").forEach(function(b){b.onclick=function(){answer(+b.dataset.k)}})}
+function answer(k){if(S.done)return;S.done=true;
+ document.querySelectorAll(".opt").forEach(function(b){b.disabled=true;b.style.opacity=1});
+ api({a:"answer",sid:S.sid,i:S.i,k:k}).then(function(r){
+  if(r.err){S.done=false;$("fb").textContent=r.err;return}
+  if(r.right){$("fb").textContent=pick(P.fun);burst()}else $("fb").textContent=pick(P.wrong);
+  document.querySelectorAll(".opt").forEach(function(b){var x=+b.dataset.k;
+   if(r.correct!==null&&r.correct!==undefined){if(x===r.correct)b.classList.add("ok");else if(x===k)b.classList.add("bad")}else if(x===k)b.classList.add("pick")});
+  $("next").classList.remove("hide")}).catch(function(){S.done=false;document.querySelectorAll(".opt").forEach(function(b){b.disabled=false});fail($("fb"))})}
+$("next").onclick=function(){S.i++;if(S.i>=S.qs.length)finish();else render()};
+function finish(){$("next").disabled=true;$("fb").textContent="⏳ Counting your score…";
+ api({a:"finish",sid:S.sid}).then(function(r){$("next").disabled=false;if(r.err){$("fb").textContent=r.err;return}result(r)}).catch(function(){$("next").disabled=false;fail($("fb"))})}
+function result(r){show("res");var all=r.score===r.total;S.score=r.score;S.total=r.total;
+ $("rt").textContent=all?"🏆 PERFECT! 🏆":"Quiz Complete!";$("rs").textContent=r.score+" / "+r.total;
+ $("pm").textContent=all?r.personal.replace(/\{name\}/g,S.name):"Well played, "+S.name+"! Thanks for joining the fun. 🎉";
+ $("sent").textContent="✅ Your score has been recorded!";
+ if(all){burst();setTimeout(burst,500)}
+ var h="";if(r.review&&r.review.length){h="<h2>✅ Answers</h2>"+r.review.map(function(x,i){return'<div class="rev">'+(x.ok?"✅ ":"❌ ")+"<b>"+(i+1)+". "+esc(x.q)+"</b><br>Correct answer: "+esc(x.correct)+(x.ok?"":"<br>You chose: "+esc(x.mine))+"</div>"}).join("")}
+ $("rv").innerHTML=h}
+$("wa").onclick=function(){var t="Hi! I just finished "+P.title+". Name: "+S.name+". Score: "+S.score+" / "+S.total+".";
+ window.open("https://wa.me/"+String(P.wa).replace(/\D/g,"")+"?text="+encodeURIComponent(t),"_blank")};
+$("again").onclick=function(){LP="";show("login")};
+/* HOST */
+function hostUI(){HQ=JSON.parse(JSON.stringify(HC.q));var o="";
+ for(var k in THEMES)o+='<option value="'+k+'"'+(HC.theme===k?" selected":"")+'>'+THEMES[k].n+'</option>';
+ var cnt="";for(var i=3;i<=20;i++)cnt+='<option'+(HQ.length===i?" selected":"")+'>'+i+'</option>';
+ $("hostui").innerHTML=
+ '<div class="card"><h2>🔓 Quiz Access (works live for everyone)</h2><div class="msg" id="hst"></div><div class="row"><button id="hun">Unlock quiz now</button><button class="sec" id="hlk">Lock quiz</button></div>'+
+ '<label>Unlock PIN (players can type this to start instead of waiting)</label><input id="f_up" value="'+esc(HC.unlockPin)+'">'+
+ '<label>Login PIN (to enter the quiz)</label><input id="f_lp" value="'+esc(HC.loginPin)+'">'+
+ '<label>Host PIN</label><input id="f_hp" value="'+esc(HC.hostPin)+'">'+
+ '<label>Your WhatsApp number with country code, digits only</label><input id="f_wa" value="'+esc(HC.wa)+'"></div>'+
+ '<div class="card"><h2>🎨 Theme &amp; Title</h2><label>Quiz title</label><input id="f_t" value="'+esc(HC.title)+'">'+
+ '<label>Subtitle</label><input id="f_s" value="'+esc(HC.sub)+'"><label>Big emoji</label><input id="f_e" value="'+esc(HC.emoji)+'">'+
+ '<label>Colour theme</label><select id="f_th">'+o+'</select><div class="row"><div><label>Custom colour 1</label><input type="color" id="f_ca" value="'+HC.ca+'"></div><div><label>Custom colour 2</label><input type="color" id="f_cb" value="'+HC.cb+'"></div></div></div>'+
+ '<div class="card"><h2>✅ Answer Display</h2><select id="f_r"><option value="none">Never show correct answers</option><option value="each">Show right after each question</option><option value="end">Show all at the end</option></select>'+
+ '<label>Fun messages for a correct answer (one per line)</label><textarea id="f_f" rows="5">'+esc(HC.fun.join("\n"))+'</textarea>'+
+ '<label>Message for a wrong answer (one per line)</label><textarea id="f_w" rows="3">'+esc(HC.wrong.join("\n"))+'</textarea>'+
+ '<label>Personal message when ALL answers are correct (use {name} for the player\'s name)</label><textarea id="f_p" rows="4">'+esc(HC.personal)+'</textarea></div>'+
+ '<div class="card"><h2>❓ Questions</h2><label>How many questions? (3–20)</label><select id="f_n">'+cnt+'</select><div id="qed"></div></div>'+
+ '<div id="hmsg2" class="msg"></div><button class="full" id="hsave">💾 Save everything (goes live for all players)</button><button class="full sec" id="hexit">⬅ Exit host panel</button>';
+ $("f_r").value=HC.reveal;qEd();hst();
+ $("hun").onclick=function(){setLock(true)};$("hlk").onclick=function(){setLock(false)};
+ $("f_n").onchange=function(){grab();var n=+$("f_n").value;while(HQ.length<n)HQ.push({q:"",o:["","","",""],a:0});HQ.length=n;qEd()};
+ $("hsave").onclick=hsave;$("hexit").onclick=function(){theme();LP="";show("login")}}
+function setLock(v){api({a:"host_unlock",hostPin:HP,unlocked:v}).then(function(r){if(r.ok){HC.unlocked=r.unlocked;P.unlocked=r.unlocked;hst()}else $("hst").textContent="⚠️ "+(r.err||"Failed")}).catch(function(){fail($("hst"))})}
+function hst(){$("hst").textContent=HC.unlocked?"Status: 🔓 UNLOCKED":"Status: 🔒 LOCKED"}
+function qEd(){$("qed").innerHTML=HQ.map(function(q,i){return'<div class="qe"><b>Question '+(i+1)+'</b><textarea rows="2" data-q="'+i+'" placeholder="Question text">'+esc(q.q)+'</textarea>'+
+ q.o.map(function(o,k){return'<div class="o"><input type="radio" name="r'+i+'" value="'+k+'"'+(q.a===k?" checked":"")+'><input data-o="'+i+'_'+k+'" placeholder="Option '+"ABCD"[k]+'" value="'+esc(o)+'"></div>'}).join("")+'<small>● = correct answer</small></div>'}).join("")}
+function grab(){document.querySelectorAll("[data-q]").forEach(function(e){HQ[+e.dataset.q].q=e.value});
+ document.querySelectorAll("[data-o]").forEach(function(e){var p=e.dataset.o.split("_");HQ[+p[0]].o[+p[1]]=e.value});
+ HQ.forEach(function(q,i){var r=document.querySelector('input[name="r'+i+'"]:checked');if(r)q.a=+r.value})}
+function lines(v){return v.split("\n").map(function(s){return s.trim()}).filter(Boolean)}
+function hsave(){grab();var m=$("hmsg2");
+ for(var i=0;i<HQ.length;i++){if(!HQ[i].q.trim()||HQ[i].o.some(function(o){return!o.trim()})){m.textContent="⚠️ Please fill question "+(i+1)+" and all 4 options.";return}}
+ var f=lines($("f_f").value),w=lines($("f_w").value);if(!f.length||!w.length){m.textContent="⚠️ Add at least one correct and one wrong message.";return}
+ if(!$("f_lp").value||!$("f_hp").value||!$("f_up").value){m.textContent="⚠️ PINs cannot be empty.";return}
+ var c={q:HQ,fun:f,wrong:w,personal:$("f_p").value,reveal:$("f_r").value,title:$("f_t").value,sub:$("f_s").value,emoji:$("f_e").value,
+  theme:$("f_th").value,ca:$("f_ca").value,cb:$("f_cb").value,loginPin:$("f_lp").value,hostPin:$("f_hp").value,unlockPin:$("f_up").value,wa:$("f_wa").value.replace(/\D/g,"")};
+ m.textContent="⏳ Saving…";
+ api({a:"host_save",hostPin:HP,cfg:c}).then(function(r){if(r.ok){HP=c.hostPin;HC=r.cfg;P=r.pub;theme();m.textContent="✅ Saved! Live for everyone."}else m.textContent="⚠️ "+(r.err||"Could not save")}).catch(function(){fail(m)})}
+/* START */
+api({a:"status"}).then(function(p){if(p&&p.title){P=p}theme()}).catch(function(){theme();fail($("lmsg"))});
+</script></body></html>
