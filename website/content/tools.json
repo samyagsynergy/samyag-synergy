@@ -151,6 +151,13 @@
       "description": "Play Housie live on your phone at the Clementi Park Christmas 2026 Party. Pick your ticket, watch the numbers get called, and claim your prize!",
       "link": "tools/christmas-housie/housie-pictures.html",
       "link_label": "OPEN HOUSIE"
+    },
+    {
+      "title": "Mr/Mrs Clementi Park King & Queen - Christmas 2026",
+      "category": "Games",
+      "description": "Test your knowledge of Clementi Park and Christmas in a fun-filled festive quiz! 🎄\nCompete for the crown and earn the title of Clementi Park King or Queen 2026! 👑",
+      "link": "tools/quizzes/quiz-ccp.html",
+      "link_label": "OPEN QUIZ"
     }
   ]
 }
