@@ -161,6 +161,13 @@ function playerGame(){
     let h = `<div class="msg">${esc(r.msg)}</div>`;
     $('cm').innerHTML = h; poll();
   };
+  $('tk').onclick = e => {
+    const td = e.target.closest('td'); if(!td || !td.dataset.n || !st.mark) return;
+    const n = +td.dataset.n;
+    if((st.called || []).indexOf(n) < 0){ flash('Not called yet'); return; }
+    let m = getMarks(); m = m.indexOf(n) >= 0 ? m.filter(z => z !== n) : m.concat([n]);
+    localStorage.setItem(marksKey(), JSON.stringify(m)); drawPlayer();
+  };
   poll(); (function loop(){ setTimeout(()=>{ poll().finally(loop); }, 4000 + Math.random()*2000); })();
 }
 async function poll(){
@@ -168,6 +175,13 @@ async function poll(){
     if(st.ready && st.gen !== undefined && me.gen !== st.gen){ localStorage.removeItem('ph_me'); location.reload(); return; }
     drawStatus(); drawPlayer(); }catch(e){}
 }
+function marksKey(){ return 'ph_marks_' + me.no + '_' + (me.gen || 0); }
+function getMarks(){ try{ return JSON.parse(localStorage.getItem(marksKey()) || '[]'); }catch(e){ return []; } }
+function shown(n){
+  const called = (st.called || []).indexOf(n) >= 0;
+  return st.mark ? (called && getMarks().indexOf(n) >= 0) : called;     // automatic by default; with tap-to-mark only tapped, called cells light up
+}
+function flash(t){ const e = $('cm'); if(!e) return; e.innerHTML = `<div class="msg">${t}</div>`; setTimeout(() => { if($('cm')) $('cm').innerHTML = ''; }, 1500); }
 function waLink(p){
   const txt = `Housie claim: ${p}\nName: ${me.name}\nBlk/Unit: ${me.unit}\nTicket #${me.no}\nPictures: ${me.ticket.flat().map(nm).join(', ')}`;
   return 'https://wa.me/' + WA + '?text=' + encodeURIComponent(txt);
@@ -177,7 +191,9 @@ function drawPlayer(){
   const L = c.length ? c[c.length-1] : 0;
   $('last').innerHTML = L ? em(L) + `<div style="font-size:1.2rem;color:#222;font-weight:600">${nm(L)}</div>` : '–';
   $('prev').textContent = c.length > 1 ? 'Before: ' + c.slice(-6,-1).reverse().map(em).join(' ') : '';
-  $('tk').innerHTML = me.ticket.map(r => '<tr>' + r.map(n => `<td class="${set.has(n)?'on':''}"><div class="em">${em(n)}</div><div class="nm">${nm(n)}</div></td>`).join('') + '</tr>').join('');
+  if(st.mark && !(st.called || []).length && getMarks().length) localStorage.setItem(marksKey(), '[]');   // new game: clear old marks
+  $('prev').textContent += st.mark ? (c.length > 1 ? ' · ' : '') + 'Tap a called one on your ticket to mark it' : '';
+  $('tk').innerHTML = me.ticket.map(r => '<tr>' + r.map(n => `<td data-n="${n}" class="${shown(n)?'on':''}"><div class="em">${em(n)}</div><div class="nm">${nm(n)}</div></td>`).join('') + '</tr>').join('');
   const w = st.winners || {};
   $('wn').innerHTML = Object.keys(w).length ? PRIZES.filter(p=>w[p]).map(p=>`<div class="win">🏆 ${p}: <b>${esc(w[p].name)}</b> (${esc(w[p].unit||'')})</div>`).join('') : 'No winners yet';
   const pend = st.pending || {}, rej = st.rejected || {};
@@ -213,16 +229,18 @@ function hostInit(){
     <div class="card"><b>Winners</b><div id="hw"></div></div>
     <div class="card"><b>Board</b><div class="board" id="bd" style="margin-top:8px"></div></div>
     <div class="card"><b>Tickets allowed per unit</b> <select id="tp" style="font-size:1rem;padding:6px;margin-left:8px">${[1,2,3,4,5,6].map(n=>`<option>${n}</option>`).join('')}</select></div>
+    <div class="card"><b>Ticket marking</b> <select id="mk" style="font-size:1rem;padding:6px;margin-left:8px"><option value="0">Automatic (default)</option><option value="1">Players tap to mark</option></select><div class="sub" style="margin-top:4px">Winning is always checked against what was really called, never against players' marks.</div></div>
     <div class="card"><b>Players (<span id="pc">0</span> of <span id="tt">0</span>)</b><div id="pl" style="max-height:300px;overflow:auto;margin-top:6px"></div></div>
     <div class="card row"><button id="rg">Reset game (keep tickets)</button><button id="rt">Reset everything</button></div>`;
   $('nx').onclick = () => { callNext(); if(auto) autoTick(); };
   $('ab').onclick = () => { claimPaused = false; auto ? pauseAuto('Auto-call paused.') : startAuto(); };
   $('as').onchange = () => { if(auto) autoTick(); };
   $('tp').onchange = () => hop('settpu', $('tp').value);
+  $('mk').onchange = () => hop('setmark', $('mk').value);
   $('cw').onclick = e => {
     const c = e.target.dataset.cf, r = e.target.dataset.nr;
-    if(c){ const [p, n] = c.split('|'); e.target.disabled = true; hop('confirm', n, p); }
-    else if(r){ const [p, n] = r.split('|'); if(confirm('Drop this claim? The winner will not be able to claim ' + p + ' again, and the next waiting claim (if any) moves up.')){ e.target.disabled = true; hop('reject', n, p); } }
+    if(c){ const [p, n] = c.split('|'); if(confirm('Make this claim the winner of ' + p + '? Other waiting claims for it will be cleared.')){ e.target.disabled = true; hop('confirm', n, p); } }
+    else if(r){ const [p, n] = r.split('|'); if(confirm('Set this claim aside? This player cannot claim ' + p + ' again.')){ e.target.disabled = true; hop('reject', n, p); } }
   };
   $('pl').onclick = e => { const n = e.target.dataset.r; if(n && confirm('Release ticket #' + n + ' so someone else can take it?')) hop('release', n); };
   $('un').onclick = () => { if(!busy) hop('undo'); };
@@ -285,13 +303,14 @@ async function hop(op, n, z){
     if(r.insights) $('ins').innerHTML = (r.insights || []).map(x => `<div class="win"><b>${x.prize}</b>: ${x.ready ? `<b style="color:var(--r)">${x.ready} ready to claim: ${(x.readyList||[]).map(o => esc(o.name) + ' (' + esc(o.unit) + ')').join(', ')}</b><br>` : ''}${x.oneCount} need just 1 · ${x.twoCount} need 2${x.one.length ? '<br>' + x.one.map(o => `${esc(o.name)} (${esc(o.unit)})` + (o.pics.length ? ' needs ' + o.pics.map(em).join('') : ' needs any 1 more')).join('<br>') : ''}</div>`).join('') || '<span class="sub">All prizes won 🎉</span>';
     const pend = r.pending || {};
     $('cw').innerHTML = r.prizes.filter(p => (pend[p] || []).length).map(p => {
-      const q = pend[p], h0 = q[0];
-      return `<div class="win" style="background:#fff3cd"><b>${p}</b>: Claim waiting: <b>${esc(h0.name)}</b> (${esc(h0.unit)}), Ticket #${h0.no}` + (q.length > 1 ? `<br><span class="sub">${q.length - 1} more waiting after this: ${q.slice(1).map(c => esc(c.name)).join(', ')}</span>` : '') + `<div class="row" style="margin-top:6px"><button class="green" data-cf="${p}|${h0.no}">Confirm winner</button><button class="sec" data-nr="${p}|${h0.no}">Winner not here</button></div></div>`;
+      const q = pend[p];
+      return `<div class="win" style="background:#fff3cd"><b>${p}</b>: ${q.length} claim(s) waiting. Tap Confirm next to the winner.` + q.map(c => `<div style="margin-top:8px">${esc(c.name)} (${esc(c.unit)}) · Ticket #${c.no}<div class="row" style="margin-top:4px"><button class="green" data-cf="${p}|${c.no}">Confirm winner</button><button class="sec" data-nr="${p}|${c.no}">Not here</button></div></div>`).join('') + `</div>`;
     }).join('') || '<span class="sub">No claims waiting</span>';
     const pkeys = []; r.prizes.forEach(p => (pend[p] || []).forEach(c => pkeys.push(p + '|' + c.no)));
     if(seenPend !== null) pkeys.filter(k => !seenPend.has(k)).forEach(k => { const [p, n] = k.split('|'); const c = pend[p].find(z2 => String(z2.no) === n); if(c) showClaim(p, c); });
     seenPend = new Set(pkeys);
     if(r.players){
+    if(document.activeElement !== $('mk')) $('mk').value = r.mark ? '1' : '0';
     $('pc').textContent = r.players.length; $('tt').textContent = r.total;
     if(document.activeElement !== $('tp')) $('tp').value = r.tpu;
     $('pl').innerHTML = r.players.map(p => `<div class="win">#${p.no} ${esc(p.name)} · ${esc(p.unit)} <b style="color:var(--r)">${PRIZES.filter(z => w[z] && w[z].no === p.no).map(z => '🏆 ' + z).join(' ')}</b> <button data-r="${p.no}" class="sec" style="padding:3px 8px;font-size:.75rem;float:right">Release</button></div>`).join('');
