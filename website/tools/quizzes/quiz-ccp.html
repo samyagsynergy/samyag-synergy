@@ -95,8 +95,38 @@ function $(i){return document.getElementById(i)}
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
 function pick(a){return a[Math.floor(Math.random()*a.length)]}
 function show(id){["login","lobby","quiz","res","host"].forEach(function(s){$("s-"+s).classList.toggle("hide",s!==id)});window.scrollTo(0,0)}
-function api(o){return fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(o)}).then(function(r){return r.json()})}
-function fail(el){el.textContent="⚠️ Cannot reach the server. Check your internet and try again."}
+function api(o){
+  var payload=o||{};
+  if(payload.a==="host_save"){
+    return fetch(API,{
+      method:"POST",
+      headers:{"Content-Type":"text/plain;charset=utf-8"},
+      body:JSON.stringify(payload)
+    }).then(function(r){
+      if(!r.ok)throw new Error("HTTP "+r.status);
+      return r.text().then(function(txt){
+        try{return JSON.parse(txt)}catch(e){throw new Error("Non-JSON reply: "+txt.slice(0,90))}
+      });
+    });
+  }
+  var qs=Object.keys(payload).map(function(k){
+    var v=payload[k];
+    if(v===undefined||v===null)return"";
+    if(typeof v==="object")v=JSON.stringify(v);
+    return encodeURIComponent(k)+"="+encodeURIComponent(String(v));
+  }).filter(Boolean).join("&");
+  var url=API+(qs?"?"+qs:"");
+  return fetch(url).then(function(r){
+    if(!r.ok)throw new Error("HTTP "+r.status);
+    return r.text().then(function(txt){
+      try{return JSON.parse(txt)}catch(e){throw new Error("Non-JSON reply: "+txt.slice(0,90))}
+    });
+  });
+}
+function fail(el,err){
+  var detail=err&&err.message?(" ("+err.message+")"):"";
+  el.textContent="⚠️ Cannot reach the server. Check deployment access/internet and try again."+detail;
+}
 function theme(){var T=THEMES[P.theme]||THEMES.christmas,a=T.a,b=T.b;if(P.theme==="custom"){a=P.ca;b=P.cb}
  var r=document.documentElement.style;r.setProperty("--a",a);r.setProperty("--b",b);r.setProperty("--g",T.g);
  document.title=P.title;
@@ -109,11 +139,11 @@ function burst(){var T=THEMES[P.theme]||THEMES.christmas;for(var i=0;i<18;i++){v
  e.style.left="50%";e.style.top="45%";e.style.setProperty("--x",(Math.random()*500-250)+"px");e.style.setProperty("--y",(Math.random()*-400-50)+"px");document.body.appendChild(e);setTimeout(function(x){x.remove()}.bind(null,e),1300)}}
 /* LOGIN */
 $("lgo").onclick=function(){var p=$("lpin").value;$("lmsg").textContent="⏳ Checking…";
- api({a:"login",pin:p}).then(function(r){if(r.ok){LP=p;$("lpin").value="";$("lmsg").textContent="";show("lobby");lockUI()}else $("lmsg").textContent="❌ Wrong PIN"}).catch(function(){fail($("lmsg"))})};
+ api({a:"login",pin:p}).then(function(r){if(r.ok){LP=p;$("lpin").value="";$("lmsg").textContent="";show("lobby");lockUI()}else $("lmsg").textContent="❌ Wrong PIN"}).catch(function(err){fail($("lmsg"),err)})};
 $("lpin").onkeydown=function(e){if(e.key==="Enter")$("lgo").click()};
 $("hostlink").onclick=function(){$("hostbox").classList.toggle("hide")};
 $("hgo").onclick=function(){var p=$("hpin").value;$("hmsg").textContent="⏳ Checking…";
- api({a:"host_get",hostPin:p}).then(function(r){if(r.ok){HP=p;HC=r.cfg;$("hpin").value="";$("hmsg").textContent="";hostUI();show("host")}else $("hmsg").textContent="❌ Wrong host PIN"}).catch(function(){fail($("hmsg"))})};
+ api({a:"host_get",hostPin:p}).then(function(r){if(r.ok){HP=p;HC=r.cfg;$("hpin").value="";$("hmsg").textContent="";hostUI();show("host")}else $("hmsg").textContent="❌ "+(r.err||"Wrong host PIN")}).catch(function(err){fail($("hmsg"),err)})};
 /* LOBBY */
 function lockUI(){$("lock").textContent=P.unlocked?"🔓 The quiz is OPEN — let's go!":"🔒 Waiting for the host to unlock the quiz… (or type the unlock PIN below)"}
 setInterval(function(){if(!$("s-lobby").classList.contains("hide"))api({a:"status"}).then(function(p){if(p&&p.title){P=p;lockUI()}}).catch(function(){})},4000);
@@ -122,7 +152,7 @@ $("start").onclick=function(){
  $("smsg").textContent="⏳ Starting…";
  api({a:"start",pin:LP,name:n,upin:$("upin").value}).then(function(r){
   if(r.err){$("smsg").textContent=r.err;return}
-  $("smsg").textContent="";$("upin").value="";S={sid:r.sid,qs:r.qs,i:0,score:0,name:n,done:false};show("quiz");render()}).catch(function(){fail($("smsg"))})};
+  $("smsg").textContent="";$("upin").value="";S={sid:r.sid,qs:r.qs,i:0,score:0,name:n,done:false};show("quiz");render()}).catch(function(err){fail($("smsg"),err)})};
 /* QUIZ */
 function render(){var q=S.qs[S.i],n=S.qs.length;S.done=false;
  $("pb").style.width=(S.i/n*100)+"%";$("qn").textContent="Question "+(S.i+1)+" of "+n;$("qt").textContent=q.q;$("fb").textContent="";$("next").classList.add("hide");
@@ -136,10 +166,10 @@ function answer(k){if(S.done)return;S.done=true;
   if(r.right){$("fb").textContent=pick(P.fun);burst()}else $("fb").textContent=pick(P.wrong);
   document.querySelectorAll(".opt").forEach(function(b){var x=+b.dataset.k;
    if(r.correct!==null&&r.correct!==undefined){if(x===r.correct)b.classList.add("ok");else if(x===k)b.classList.add("bad")}else if(x===k)b.classList.add("pick")});
-  $("next").classList.remove("hide")}).catch(function(){S.done=false;document.querySelectorAll(".opt").forEach(function(b){b.disabled=false});fail($("fb"))})}
+  $("next").classList.remove("hide")}).catch(function(err){S.done=false;document.querySelectorAll(".opt").forEach(function(b){b.disabled=false});fail($("fb"),err)})}
 $("next").onclick=function(){S.i++;if(S.i>=S.qs.length)finish();else render()};
 function finish(){$("next").disabled=true;$("fb").textContent="⏳ Counting your score…";
- api({a:"finish",sid:S.sid}).then(function(r){$("next").disabled=false;if(r.err){$("fb").textContent=r.err;return}result(r)}).catch(function(){$("next").disabled=false;fail($("fb"))})}
+ api({a:"finish",sid:S.sid}).then(function(r){$("next").disabled=false;if(r.err){$("fb").textContent=r.err;return}result(r)}).catch(function(err){$("next").disabled=false;fail($("fb"),err)})}
 function result(r){show("res");var all=r.score===r.total;S.score=r.score;S.total=r.total;
  $("rt").textContent=all?"🏆 PERFECT! 🏆":"Quiz Complete!";$("rs").textContent=r.score+" / "+r.total;
  $("pm").textContent=all?r.personal.replace(/\{name\}/g,S.name):"Well played, "+S.name+"! Thanks for joining the fun. 🎉";
@@ -173,7 +203,7 @@ function hostUI(){HQ=JSON.parse(JSON.stringify(HC.q));var o="";
  $("hun").onclick=function(){setLock(true)};$("hlk").onclick=function(){setLock(false)};
  $("f_n").onchange=function(){grab();var n=+$("f_n").value;while(HQ.length<n)HQ.push({q:"",o:["","","",""],a:0});HQ.length=n;qEd()};
  $("hsave").onclick=hsave;$("hexit").onclick=function(){theme();LP="";show("login")}}
-function setLock(v){api({a:"host_unlock",hostPin:HP,unlocked:v}).then(function(r){if(r.ok){HC.unlocked=r.unlocked;P.unlocked=r.unlocked;hst()}else $("hst").textContent="⚠️ "+(r.err||"Failed")}).catch(function(){fail($("hst"))})}
+function setLock(v){api({a:"host_unlock",hostPin:HP,unlocked:v}).then(function(r){if(r.ok){HC.unlocked=r.unlocked;P.unlocked=r.unlocked;hst()}else $("hst").textContent="⚠️ "+(r.err||"Failed")}).catch(function(err){fail($("hst"),err)})}
 function hst(){$("hst").textContent=HC.unlocked?"Status: 🔓 UNLOCKED":"Status: 🔒 LOCKED"}
 function qEd(){$("qed").innerHTML=HQ.map(function(q,i){return'<div class="qe"><b>Question '+(i+1)+'</b><textarea rows="2" data-q="'+i+'" placeholder="Question text">'+esc(q.q)+'</textarea>'+
  q.o.map(function(o,k){return'<div class="o"><input type="radio" name="r'+i+'" value="'+k+'"'+(q.a===k?" checked":"")+'><input data-o="'+i+'_'+k+'" placeholder="Option '+"ABCD"[k]+'" value="'+esc(o)+'"></div>'}).join("")+'<small>● = correct answer</small></div>'}).join("")}
@@ -188,7 +218,7 @@ function hsave(){grab();var m=$("hmsg2");
  var c={q:HQ,fun:f,wrong:w,personal:$("f_p").value,reveal:$("f_r").value,title:$("f_t").value,sub:$("f_s").value,emoji:$("f_e").value,
   theme:$("f_th").value,ca:$("f_ca").value,cb:$("f_cb").value,loginPin:$("f_lp").value,hostPin:$("f_hp").value,unlockPin:$("f_up").value,wa:$("f_wa").value.replace(/\D/g,"")};
  m.textContent="⏳ Saving…";
- api({a:"host_save",hostPin:HP,cfg:c}).then(function(r){if(r.ok){HP=c.hostPin;HC=r.cfg;P=r.pub;theme();m.textContent="✅ Saved! Live for everyone."}else m.textContent="⚠️ "+(r.err||"Could not save")}).catch(function(){fail(m)})}
+ api({a:"host_save",hostPin:HP,cfg:c}).then(function(r){if(r.ok){HP=c.hostPin;HC=r.cfg;P=r.pub;theme();m.textContent="✅ Saved! Live for everyone."}else m.textContent="⚠️ "+(r.err||"Could not save")}).catch(function(err){fail(m,err)})}
 /* START */
-api({a:"status"}).then(function(p){if(p&&p.title){P=p}theme()}).catch(function(){theme();fail($("lmsg"))});
+api({a:"status"}).then(function(p){if(p&&p.title){P=p}theme()}).catch(function(err){theme();fail($("lmsg"),err)});
 </script></body></html>
