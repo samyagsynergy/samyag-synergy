@@ -150,7 +150,7 @@ function playerGame(){
   app.innerHTML = `<div class="card"><div class="sub">Player</div><h2 style="margin:0">${esc(me.name)} · ${esc(me.unit)}</h2><div class="sub" style="text-align:left">Ticket #${me.no}</div></div>
     <div class="card"><div class="sub">Latest picture</div><div class="big" id="last">–</div><div class="sub" id="prev"></div></div>
     <div class="card"><table class="t" id="tk"></table></div>
-    <div class="card"><b>Claim a prize</b><div class="prizes" id="pz" style="margin-top:8px"></div><div id="cm"></div></div>
+    <div class="card"><b>Claim a prize</b><div class="prizes" id="pz" style="margin-top:8px"></div><div id="cm"></div><div id="mine"></div></div>
     <div class="card"><b>Winners</b><div id="wn" class="sub">No winners yet</div></div>`;
   $('pz').innerHTML = PRIZES.map(p => `<button data-p="${p}">${p}</button>`).join('');
   $('pz').onclick = async e => {
@@ -159,11 +159,6 @@ function playerGame(){
     let r; try{ r = await api({a:'ph_claim', token: localStorage.getItem('ph_token'), prize: p}); }catch(err){ r = {ok:false, msg:'Network problem, please tap Claim again.'}; }
     if(!r.ok){ cool[p] = Date.now() + 6000; setTimeout(drawPlayer, 6100); }
     let h = `<div class="msg">${esc(r.msg)}</div>`;
-    if(r.ok){
-      const nums = me.ticket.flat().map(nm).join(', ');
-      const txt = `Housie claim: ${p}\nName: ${me.name}\nBlk/Unit: ${me.unit}\nTicket #${me.no}\nPictures: ${nums}`;
-      h += `<a class="btn green" target="_blank" href="https://wa.me/${WA}?text=${encodeURIComponent(txt)}">Send to host on WhatsApp</a>`;
-    }
     $('cm').innerHTML = h; poll();
   };
   poll(); (function loop(){ setTimeout(()=>{ poll().finally(loop); }, 4000 + Math.random()*2000); })();
@@ -173,6 +168,10 @@ async function poll(){
     if(st.ready && st.gen !== undefined && me.gen !== st.gen){ localStorage.removeItem('ph_me'); location.reload(); return; }
     drawStatus(); drawPlayer(); }catch(e){}
 }
+function waLink(p){
+  const txt = `Housie claim: ${p}\nName: ${me.name}\nBlk/Unit: ${me.unit}\nTicket #${me.no}\nPictures: ${me.ticket.flat().map(nm).join(', ')}`;
+  return 'https://wa.me/' + WA + '?text=' + encodeURIComponent(txt);
+}
 function drawPlayer(){
   const c = st.called, set = new Set(c);
   const L = c.length ? c[c.length-1] : 0;
@@ -181,7 +180,13 @@ function drawPlayer(){
   $('tk').innerHTML = me.ticket.map(r => '<tr>' + r.map(n => `<td class="${set.has(n)?'on':''}"><div class="em">${em(n)}</div><div class="nm">${nm(n)}</div></td>`).join('') + '</tr>').join('');
   const w = st.winners || {};
   $('wn').innerHTML = Object.keys(w).length ? PRIZES.filter(p=>w[p]).map(p=>`<div class="win">🏆 ${p}: <b>${esc(w[p].name)}</b> (${esc(w[p].unit||'')})</div>`).join('') : 'No winners yet';
-  [...$('pz').children].forEach(b => { const p = b.dataset.p, won = w[p]; b.disabled = !!won || !!(cool[p] && Date.now() < cool[p]); b.innerHTML = won ? `<s>${p}</s><br><small>won by ${esc(won.name)}</small>` : p; });
+  const pend = st.pending || {}, rej = st.rejected || {};
+  [...$('pz').children].forEach(b => {
+    const p = b.dataset.p, won = w[p], waiting = (pend[p] || []).indexOf(me.no) >= 0, aside = (rej[p] || []).indexOf(me.no) >= 0;
+    b.disabled = !!won || waiting || aside || !!(cool[p] && Date.now() < cool[p]);
+    b.innerHTML = won ? `<s>${p}</s><br><small>won by ${esc(won.name)}</small>` : waiting ? `${p}<br><small>⏳ waiting for host</small>` : aside ? `${p}<br><small>claim set aside</small>` : p;
+  });
+  $('mine').innerHTML = PRIZES.filter(p => w[p] && w[p].no === me.no).map(p => `<div class="msg" style="background:#d6f5df">🏆 Congratulations! You won ${p}!</div><a class="btn green" target="_blank" href="${waLink(p)}">Send to host on WhatsApp</a>`).join('');
 }
 
 /* ---------------- HOST ---------------- */
@@ -198,7 +203,7 @@ function hostInit(){
     };
     return;
   }
-  app.innerHTML = `<div id="wb"></div><div id="conn" class="sub" style="text-align:center;margin:4px 0"></div><div class="card"><div class="sub">Current picture</div><div class="big" id="hl">–</div><div class="sub" id="hc"></div>
+  app.innerHTML = `<div id="wb"></div><div id="conn" class="sub" style="text-align:center;margin:4px 0"></div><div class="card" id="cwcard"><b>📣 Claims waiting</b><div id="cw" style="margin-top:6px"><span class="sub">No claims waiting</span></div></div><div class="card"><div class="sub">Current picture</div><div class="big" id="hl">–</div><div class="sub" id="hc"></div>
     <div class="row" style="margin-top:10px"><button id="nx" class="green">Next picture</button><button id="un">Undo last</button></div></div>
     <div class="card"><b>Auto-call</b> <span class="sub" id="as2"></span>
       <div class="row" style="margin-top:8px"><button id="ab" class="green">▶ Start auto-call</button>
@@ -211,38 +216,55 @@ function hostInit(){
     <div class="card"><b>Players (<span id="pc">0</span> of <span id="tt">0</span>)</b><div id="pl" style="max-height:300px;overflow:auto;margin-top:6px"></div></div>
     <div class="card row"><button id="rg">Reset game (keep tickets)</button><button id="rt">Reset everything</button></div>`;
   $('nx').onclick = () => { callNext(); if(auto) autoTick(); };
-  $('ab').onclick = () => { auto ? pauseAuto('Auto-call paused.') : startAuto(); };
+  $('ab').onclick = () => { claimPaused = false; auto ? pauseAuto('Auto-call paused.') : startAuto(); };
   $('as').onchange = () => { if(auto) autoTick(); };
   $('tp').onchange = () => hop('settpu', $('tp').value);
+  $('cw').onclick = e => {
+    const c = e.target.dataset.cf, r = e.target.dataset.nr;
+    if(c){ const [p, n] = c.split('|'); e.target.disabled = true; hop('confirm', n, p); }
+    else if(r){ const [p, n] = r.split('|'); if(confirm('Drop this claim? The winner will not be able to claim ' + p + ' again, and the next waiting claim (if any) moves up.')){ e.target.disabled = true; hop('reject', n, p); } }
+  };
   $('pl').onclick = e => { const n = e.target.dataset.r; if(n && confirm('Release ticket #' + n + ' so someone else can take it?')) hop('release', n); };
   $('un').onclick = () => { if(!busy) hop('undo'); };
   $('rg').onclick = () => confirm('Clear called pictures and winners?') && (pauseAuto(''), hop('resetgame'));
   $('rt').onclick = () => confirm('Delete ALL tickets, players, pictures and winners?') && hop('resettickets');
   hop('view'); setInterval(() => { if(!viewBusy) hop('view'); }, 4000);
 }
-let auto = false, autoT = null, lastWin = null, everOn = false;
+let auto = false, autoT = null, lastWin = null, everOn = false, claimPaused = false;
 function setAutoUI(m){ $('ab').textContent = auto ? '⏸ Pause auto-call' : '▶ ' + (everOn?'Resume':'Start') + ' auto-call'; $('as2').textContent = m || ''; }
-function startAuto(){ auto = true; everOn = true; setAutoUI('Auto-call is ON'); autoTick(); }
+function startAuto(){ auto = true; everOn = true; claimPaused = false; setAutoUI('Auto-call is ON'); autoTick(); }
 function pauseAuto(m){ auto = false; clearTimeout(autoT); setAutoUI(m); }
 function autoTick(){ clearTimeout(autoT); if(!auto) return; autoT = setTimeout(async () => { if(!auto) return; await callNext(); autoTick(); }, Number($('as').value) * 1000); }
-let seenWins = null, busy = false, viewBusy = false, connFail = 0;
+let seenWins = null, seenPend = null, busy = false, viewBusy = false, connFail = 0;
 function setConn(ok, msg){
   const e = $('conn'); if(!e) return;
   if(ok){ connFail = 0; e.style.color = '#0b5d3b'; e.textContent = '✅ Live · updated ' + new Date().toLocaleTimeString(); }
   else { connFail++; e.style.color = '#c0272d'; e.textContent = '⚠️ Problem reaching the game (' + connFail + ' tries): ' + (msg || 'no reply') + ' · retrying...'; }
 }
-async function callNext(){ if(busy) return; busy = true; try{ await hop('next'); } finally { setTimeout(() => busy = false, 700); } }
+async function callNext(){
+  if(busy) return; busy = true;
+  const b = $('nx'), t = b ? b.textContent : '';
+  if(b){ b.disabled = true; b.textContent = '⏳ Calling...'; }
+  try{ await hop('next'); hop('view'); }
+  finally { if(b){ b.disabled = false; b.textContent = t; } setTimeout(() => busy = false, 400); }
+}
 function beep(){ try{ const c = new (window.AudioContext || window.webkitAudioContext)(), o = c.createOscillator(); o.frequency.value = 880; o.connect(c.destination); o.start(); setTimeout(() => { o.stop(); c.close(); }, 350); }catch(e){} try{ navigator.vibrate && navigator.vibrate([200,100,200]); }catch(e){} }
+function showClaim(p, c){
+  const d = document.createElement('div'); d.className = 'banner';
+  d.innerHTML = `📣 ${esc(p)}: claim waiting from ${esc(c.name)} (${esc(c.unit || '')}) · Ticket #${c.no}<br><button class="sec">Dismiss</button>`;
+  d.querySelector('button').onclick = () => d.remove();
+  $('wb').prepend(d); beep();
+}
 function showWin(p, w){
   const d = document.createElement('div'); d.className = 'banner';
   d.innerHTML = `🏆 ${esc(p)} won by ${esc(w.name)} (${esc(w.unit || '')}) · Ticket #${w.no}<br><button class="sec">Dismiss</button>`;
   d.querySelector('button').onclick = () => d.remove();
   $('wb').prepend(d); beep();
 }
-async function hop(op, n){
+async function hop(op, n, z){
   if(op === 'view'){ if(viewBusy) return; viewBusy = true; }
   try{
-    const r = await api({a:'ph_host', pin, op, n: n || ''});
+    const r = await api({a:'ph_host', pin, op, n: n || '', prize: z || ''});
     if(!r.ok){ if(r.msg==='Wrong PIN'){sessionStorage.removeItem('ph_pin');location.reload();} else alert(r.msg); return; }
     const c = r.called, set = new Set(c);
     const L = c.length ? c[c.length-1] : 0;
@@ -255,13 +277,25 @@ async function hop(op, n){
     else { seenWins = new Set([...seenWins].filter(p => w[p])); wk.filter(p => !seenWins.has(p)).forEach(p => { seenWins.add(p); showWin(p, w[p]); }); }
     $('hw').innerHTML = r.prizes.map(p => w[p] ? `<div class="win" style="background:#eaf6ee"><s>${p}</s> ✅ <b>${esc(w[p].name)}</b> · ${esc(w[p].unit||'')} (Ticket #${w[p].no})</div>` : `<div class="win">${p}: <span class="sub">open, not won yet</span></div>`).join('');
     const wc = Object.keys(w).length;
-    if(lastWin !== null && wc > lastWin && auto) pauseAuto('🏆 New winner! Auto-call paused. Check the winners, then Resume.');
+    const pendCount = Object.keys(r.pending || {}).reduce((s2, k) => s2 + r.pending[k].length, 0);
+    if(auto && pendCount > 0){ pauseAuto('⏸ Claim waiting. Auto-call paused until you decide.'); claimPaused = true; }
+    else if(claimPaused && pendCount === 0){ startAuto(); }
     else if(auto && c.length >= PICS.length) pauseAuto('All pictures called.');
     if(lastWin === null){ lastWin = wc; setAutoUI(''); } else lastWin = wc;
-    $('ins').innerHTML = (r.insights || []).map(x => `<div class="win"><b>${x.prize}</b>: ${x.ready ? `<b style="color:var(--r)">${x.ready} ready to claim: ${(x.readyList||[]).map(o => esc(o.name) + ' (' + esc(o.unit) + ')').join(', ')}</b><br>` : ''}${x.oneCount} need just 1 · ${x.twoCount} need 2${x.one.length ? '<br>' + x.one.map(o => `${esc(o.name)} (${esc(o.unit)})` + (o.pics.length ? ' needs ' + o.pics.map(em).join('') : ' needs any 1 more')).join('<br>') : ''}</div>`).join('') || '<span class="sub">All prizes won 🎉</span>';
+    if(r.insights) $('ins').innerHTML = (r.insights || []).map(x => `<div class="win"><b>${x.prize}</b>: ${x.ready ? `<b style="color:var(--r)">${x.ready} ready to claim: ${(x.readyList||[]).map(o => esc(o.name) + ' (' + esc(o.unit) + ')').join(', ')}</b><br>` : ''}${x.oneCount} need just 1 · ${x.twoCount} need 2${x.one.length ? '<br>' + x.one.map(o => `${esc(o.name)} (${esc(o.unit)})` + (o.pics.length ? ' needs ' + o.pics.map(em).join('') : ' needs any 1 more')).join('<br>') : ''}</div>`).join('') || '<span class="sub">All prizes won 🎉</span>';
+    const pend = r.pending || {};
+    $('cw').innerHTML = r.prizes.filter(p => (pend[p] || []).length).map(p => {
+      const q = pend[p], h0 = q[0];
+      return `<div class="win" style="background:#fff3cd"><b>${p}</b>: Claim waiting: <b>${esc(h0.name)}</b> (${esc(h0.unit)}), Ticket #${h0.no}` + (q.length > 1 ? `<br><span class="sub">${q.length - 1} more waiting after this: ${q.slice(1).map(c => esc(c.name)).join(', ')}</span>` : '') + `<div class="row" style="margin-top:6px"><button class="green" data-cf="${p}|${h0.no}">Confirm winner</button><button class="sec" data-nr="${p}|${h0.no}">Winner not here</button></div></div>`;
+    }).join('') || '<span class="sub">No claims waiting</span>';
+    const pkeys = []; r.prizes.forEach(p => (pend[p] || []).forEach(c => pkeys.push(p + '|' + c.no)));
+    if(seenPend !== null) pkeys.filter(k => !seenPend.has(k)).forEach(k => { const [p, n] = k.split('|'); const c = pend[p].find(z2 => String(z2.no) === n); if(c) showClaim(p, c); });
+    seenPend = new Set(pkeys);
+    if(r.players){
     $('pc').textContent = r.players.length; $('tt').textContent = r.total;
     if(document.activeElement !== $('tp')) $('tp').value = r.tpu;
     $('pl').innerHTML = r.players.map(p => `<div class="win">#${p.no} ${esc(p.name)} · ${esc(p.unit)} <b style="color:var(--r)">${PRIZES.filter(z => w[z] && w[z].no === p.no).map(z => '🏆 ' + z).join(' ')}</b> <button data-r="${p.no}" class="sec" style="padding:3px 8px;font-size:.75rem;float:right">Release</button></div>`).join('');
+    }
   setConn(true);
   }catch(e){ setConn(false, e && e.message); }
   finally { if(op === 'view') viewBusy = false; }
